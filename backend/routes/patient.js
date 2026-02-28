@@ -20,4 +20,8 @@ router.get('/appointments/upcoming', patientController.getUpcomingAppointments);
 router.get('/prescriptions', patientController.getPrescriptions);
 router.get('/prescription/:prescriptionId/download', patientController.downloadPrescriptionPDF);
 
+// Dashboard
+const dashboardController = require('../controllers/dashboardController');
+router.get('/dashboard', dashboardController.patientDashboard);
+
 module.exports = router;

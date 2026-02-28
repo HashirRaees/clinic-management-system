@@ -21,4 +21,8 @@ router.put('/patient/:patientId', receptionistController.updatePatientInfo);
 router.get('/appointments', receptionistController.getAppointmentSchedule);
 router.put('/appointment/:appointmentId/cancel', receptionistController.cancelAppointment);
 
+// Dashboard
+const dashboardController = require('../controllers/dashboardController');
+router.get('/dashboard', dashboardController.receptionistDashboard);
+
 module.exports = router;

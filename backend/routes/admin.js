@@ -25,5 +25,8 @@ router.post('/subscription-plans', adminController.createSubscriptionPlan);
 // Analytics & monitoring
 router.get('/analytics', adminController.getSystemAnalytics);
 router.get('/system-usage', adminController.getSystemUsage);
+// Dashboard
+const dashboardController = require('../controllers/dashboardController');
+router.get('/dashboard', dashboardController.adminDashboard);
 
 module.exports = router;

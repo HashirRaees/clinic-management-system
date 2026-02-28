@@ -11,6 +11,10 @@ router.use(auth, authorize('Doctor'));
 // Appointments
 router.get('/appointments', doctorController.getDoctorAppointments);
 
+// Dashboard
+const dashboardController = require('../controllers/dashboardController');
+router.get('/dashboard', dashboardController.doctorDashboard);
+
 // Patient history
 router.get('/patient-history/:patientId', doctorController.getPatientHistory);
 
