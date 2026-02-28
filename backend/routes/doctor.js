@@ -1,0 +1,26 @@
+const express = require('express');
+const auth = require('../middleware/auth');
+const authorize = require('../middleware/authorize');
+const doctorController = require('../controllers/doctorController');
+
+const router = express.Router();
+
+// All doctor routes require authentication and Doctor role
+router.use(auth, authorize('Doctor'));
+
+// Appointments
+router.get('/appointments', doctorController.getDoctorAppointments);
+
+// Patient history
+router.get('/patient-history/:patientId', doctorController.getPatientHistory);
+
+// Diagnosis
+router.post('/diagnosis', doctorController.addDiagnosis);
+
+// Prescription
+router.post('/prescription', doctorController.writePrescription);
+
+// Analytics
+router.get('/analytics', doctorController.getDoctorAnalytics);
+
+module.exports = router;
