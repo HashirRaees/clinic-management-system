@@ -156,6 +156,19 @@ exports.updatePatientInfo = async (req, res) => {
       message: 'Patient info updated successfully',
       data: patient,
     });
+
+    // Create Audit Log asynchronously (non-blocking)
+    try {
+      const PatientAudit = require('../models/PatientAudit');
+      await PatientAudit.create({
+        patientId: patient._id,
+        userId: req.user._id,
+        changes: { phone, address, city, state, zipCode, allergies, emergencyContact },
+        note: 'Patient info updated by receptionist'
+      });
+    } catch (auditError) {
+      console.error('Patient audit log failed to create:', auditError.message);
+    }
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -171,12 +184,13 @@ exports.updatePatientInfo = async (req, res) => {
 exports.getAppointmentSchedule = async (req, res) => {
   try {
     const { date } = req.query;
+    const filter = {};
 
-    let filter = {};
     if (date) {
       const startDate = new Date(date);
       const endDate = new Date(date);
       endDate.setDate(endDate.getDate() + 1);
+
       filter.appointmentDate = {
         $gte: startDate,
         $lt: endDate,
@@ -231,5 +245,42 @@ exports.cancelAppointment = async (req, res) => {
       message: 'Error cancelling appointment',
       error: error.message,
     });
+  }
+};
+
+// @desc    Reschedule appointment
+// @route   PUT /api/receptionist/appointment/:appointmentId/reschedule
+// @access  Private/Receptionist
+exports.rescheduleAppointment = async (req, res) => {
+  try {
+    const { appointmentDate, timeSlot } = req.body;
+
+    if (!appointmentDate || !timeSlot) {
+      return res.status(400).json({ success: false, message: 'Please provide appointmentDate and timeSlot' });
+    }
+
+    const appointment = await Appointment.findById(req.params.appointmentId);
+    if (!appointment) return res.status(404).json({ success: false, message: 'Appointment not found' });
+
+    // Check if time slot is available
+    const existing = await Appointment.findOne({
+      doctorId: appointment.doctorId,
+      appointmentDate,
+      timeSlot,
+      status: { $ne: 'Cancelled' },
+      _id: { $ne: appointment._id },
+    });
+
+    if (existing) {
+      return res.status(409).json({ success: false, message: 'Time slot already booked' });
+    }
+
+    appointment.appointmentDate = appointmentDate;
+    appointment.timeSlot = timeSlot;
+    await appointment.save();
+
+    res.status(200).json({ success: true, message: 'Appointment rescheduled', data: appointment });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Error rescheduling appointment', error: error.message });
   }
 };

@@ -1,6 +1,9 @@
 const Patient = require('../models/Patient');
 const Appointment = require('../models/Appointment');
 const Prescription = require('../models/Prescription');
+const PatientAudit = require('../models/PatientAudit');
+const PDFDocument = require('pdfkit');
+const Diagnosis = require('../models/Diagnosis');
 const User = require('../models/User');
 
 // @desc    Get patient profile
@@ -55,6 +58,18 @@ exports.updatePatientProfile = async (req, res) => {
       message: 'Profile updated successfully',
       data: patient,
     });
+
+    // Create Audit Log asynchronously (non-blocking)
+    try {
+      await PatientAudit.create({
+        patientId: patient._id,
+        userId: req.user._id,
+        changes: req.body,
+        note: 'Patient profile updated by patient'
+      });
+    } catch (auditError) {
+      console.error('Failed to write patient audit:', auditError.message);
+    }
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -152,45 +167,33 @@ exports.downloadPrescriptionPDF = async (req, res) => {
       });
     }
 
-    // Generate PDF content simulation
-    const pdfContent = `
-    ==================== PRESCRIPTION ====================
-    
-    Doctor: ${prescription.doctorId.name}
-    Patient: ${prescription.patientId.name}
-    Phone: ${prescription.patientId.phone}
-    
-    Issued Date: ${prescription.issuedDate.toDateString()}
-    Expiry Date: ${prescription.expiryDate ? prescription.expiryDate.toDateString() : 'N/A'}
-    
-    Diagnosis: ${prescription.diagnosis || 'N/A'}
-    
-    --------MEDICINES--------
-    ${prescription.medicines
-      .map(
-        (medicine) =>
-          `Name: ${medicine.name}
-    Dosage: ${medicine.dosage}
-    Frequency: ${medicine.frequency}
-    Duration: ${medicine.duration}
-    Instructions: ${medicine.instructions}
-    `
-      )
-      .join('\n')}
-    
-    Notes: ${prescription.notes || 'N/A'}
-    
-    =====================================================
-    `;
+    // Generate a real PDF and stream it
+    const doc = new PDFDocument({ margin: 40 });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename=prescription_${prescription._id}.pdf`);
 
-    res.status(200).json({
-      success: true,
-      message: 'Prescription PDF generated',
-      data: {
-        prescription,
-        pdfContent,
-      },
+    doc.fontSize(18).text('Prescription', { align: 'center' });
+    doc.moveDown();
+    doc.fontSize(12).text(`Doctor: ${prescription.doctorId.name}`);
+    doc.text(`Patient: ${prescription.patientId.name}`);
+    doc.text(`Phone: ${prescription.patientId.phone || 'N/A'}`);
+    doc.text(`Issued: ${prescription.issuedDate.toDateString()}`);
+    if (prescription.expiryDate) doc.text(`Expiry: ${prescription.expiryDate.toDateString()}`);
+    doc.moveDown();
+    doc.fontSize(14).text('Diagnosis');
+    doc.fontSize(12).text(prescription.diagnosis || 'N/A');
+    doc.moveDown();
+    doc.fontSize(14).text('Medicines');
+    prescription.medicines.forEach((m, i) => {
+      doc.moveDown(0.3);
+      doc.fontSize(12).text(`${i + 1}. ${m.name} — ${m.dosage} — ${m.frequency} — ${m.duration}`);
+      if (m.instructions) doc.fontSize(10).text(`Instructions: ${m.instructions}`);
     });
+    doc.moveDown();
+    doc.fontSize(12).text(`Notes: ${prescription.notes || 'N/A'}`);
+
+    doc.pipe(res);
+    doc.end();
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -236,5 +239,44 @@ exports.getUpcomingAppointments = async (req, res) => {
       message: 'Error fetching upcoming appointments',
       error: error.message,
     });
+  }
+};
+
+// @desc    Get full medical history timeline (appointments, diagnoses, prescriptions)
+// @route   GET /api/patient/history
+// @access  Private/Patient
+exports.getMedicalHistory = async (req, res) => {
+  try {
+    const patient = await Patient.findOne({ userId: req.user._id });
+
+    if (!patient) {
+      return res.status(404).json({ success: false, message: 'Patient profile not found' });
+    }
+
+    const [appointments, diagnoses, prescriptions] = await Promise.all([
+      Appointment.find({ patientId: patient._id })
+        .populate('doctorId', ['name', 'specialization'])
+        .sort({ appointmentDate: -1 }),
+      Diagnosis.find({ patientId: patient._id })
+        .populate('doctorId', ['name', 'specialization'])
+        .sort({ createdAt: -1 }),
+      Prescription.find({ patientId: patient._id })
+        .populate('doctorId', ['name', 'specialization'])
+        .sort({ issuedDate: -1 }),
+    ]);
+
+    // Normalize into a timeline
+    const timeline = [
+      ...appointments.map(a => ({ type: 'Appointment', date: a.appointmentDate || a.createdAt, data: a })),
+      ...diagnoses.map(d => ({ type: 'Diagnosis', date: d.createdAt, data: d })),
+      ...prescriptions.map(p => ({ type: 'Prescription', date: p.issuedDate || p.createdAt, data: p }))
+    ];
+
+    // Sort by date descending
+    timeline.sort((x, y) => new Date(y.date) - new Date(x.date));
+
+    res.status(200).json({ success: true, count: timeline.length, data: timeline });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Error fetching medical history', error: error.message });
   }
 };

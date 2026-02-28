@@ -20,6 +20,7 @@ router.put('/patient/:patientId', receptionistController.updatePatientInfo);
 // Schedule management
 router.get('/appointments', receptionistController.getAppointmentSchedule);
 router.put('/appointment/:appointmentId/cancel', receptionistController.cancelAppointment);
+router.put('/appointment/:appointmentId/reschedule', receptionistController.rescheduleAppointment);
 
 // Dashboard
 const dashboardController = require('../controllers/dashboardController');

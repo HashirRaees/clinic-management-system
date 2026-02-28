@@ -16,6 +16,9 @@ router.put('/profile', patientController.updatePatientProfile);
 router.get('/appointments', patientController.getAppointmentHistory);
 router.get('/appointments/upcoming', patientController.getUpcomingAppointments);
 
+// Medical history timeline
+router.get('/history', patientController.getMedicalHistory);
+
 // Prescriptions
 router.get('/prescriptions', patientController.getPrescriptions);
 router.get('/prescription/:prescriptionId/download', patientController.downloadPrescriptionPDF);

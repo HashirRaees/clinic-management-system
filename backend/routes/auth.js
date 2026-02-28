@@ -11,7 +11,7 @@ function isValidEmail(email) {
 
 function validateRegisterBody(body) {
   const errors = [];
-  if (!body.name || typeof body.name !== 'string' || !body.name.trim()) {
+  if (!body.name?.trim()) {
     errors.push({ msg: 'Name is required', param: 'name' });
   }
   if (!body.email || !isValidEmail(body.email)) {
@@ -81,18 +81,20 @@ router.post('/register', async (req, res) => {
       role: role || 'Patient',
     });
 
-    // Generate token
+    // Generate tokens
     const token = generateToken(user._id, user.role);
-    // Create refresh token and persist
     const refresh = generateRefreshToken(user._id);
+
+    // Set expiration based on env or default to 30 days
     const expiresDays = parseInt(process.env.REFRESH_TOKEN_EXPIRE_DAYS, 10) || 30;
     const expiresAt = new Date(Date.now() + expiresDays * 24 * 60 * 60 * 1000);
+
     await RefreshToken.create({ userId: user._id, token: refresh, expiresAt });
 
-    // Remove password from response
+    // Remove sensitive data before sending
     user.password = undefined;
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'User registered successfully',
       token,

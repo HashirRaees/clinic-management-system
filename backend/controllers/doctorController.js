@@ -218,3 +218,30 @@ exports.getDoctorAnalytics = async (req, res) => {
     });
   }
 };
+
+// @desc    Update appointment status (Complete, Cancelled, No-Show)
+// @route   PUT /api/doctor/appointment/:id/status
+// @access  Private/Doctor
+exports.updateAppointmentStatus = async (req, res) => {
+  try {
+    const { status, notes } = req.body;
+
+    if (!['Scheduled', 'Completed', 'Cancelled', 'No-Show'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid status' });
+    }
+
+    const appointment = await Appointment.findByIdAndUpdate(
+      req.params.id,
+      { status, notes },
+      { new: true }
+    );
+
+    if (!appointment) {
+      return res.status(404).json({ success: false, message: 'Appointment not found' });
+    }
+
+    res.status(200).json({ success: true, message: 'Appointment status updated', data: appointment });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Error updating appointment status', error: error.message });
+  }
+};

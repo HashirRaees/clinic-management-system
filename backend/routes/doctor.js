@@ -24,6 +24,9 @@ router.post('/diagnosis', doctorController.addDiagnosis);
 // Prescription
 router.post('/prescription', doctorController.writePrescription);
 
+// Update appointment status
+router.put('/appointment/:id/status', doctorController.updateAppointmentStatus);
+
 // Analytics
 router.get('/analytics', doctorController.getDoctorAnalytics);
 

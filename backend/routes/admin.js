@@ -18,6 +18,13 @@ router.delete('/doctors/:id', adminController.deleteDoctor);
 router.get('/receptionists', adminController.getAllReceptionists);
 router.post('/receptionists', adminController.createReceptionist);
 
+// Patient management
+router.get('/patients', adminController.getAllPatients);
+router.get('/patients/:id', adminController.getPatientById);
+router.put('/patients/:id', adminController.updatePatient);
+router.delete('/patients/:id', adminController.deletePatient);
+router.post('/patients', adminController.createPatient);
+
 // Subscription plans
 router.get('/subscription-plans', adminController.getAllSubscriptionPlans);
 router.post('/subscription-plans', adminController.createSubscriptionPlan);

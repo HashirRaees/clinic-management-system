@@ -4,6 +4,7 @@ const Receptionist = require('../models/Receptionist');
 const SubscriptionPlan = require('../models/SubscriptionPlan');
 const Analytics = require('../models/Analytics');
 const Appointment = require('../models/Appointment');
+const Patient = require('../models/Patient');
 
 // @desc    Get all doctors
 // @route   GET /api/admin/doctors
@@ -205,6 +206,40 @@ exports.createReceptionist = async (req, res) => {
   }
 };
 
+// @desc    Create patient (admin)
+// @route   POST /api/admin/patients
+// @access  Private/Admin
+exports.createPatient = async (req, res) => {
+  try {
+    const { name, email, password, phone, dateOfBirth, gender, address, city, state, zipCode, allergies, emergencyContact } = req.body;
+
+    if (!name || !email || !password || !phone) {
+      return res.status(400).json({ success: false, message: 'Please provide name, email, password, and phone' });
+    }
+
+    // Create user
+    const user = await User.create({ name, email, password, role: 'Patient' });
+
+    // Create patient profile
+    const patient = await Patient.create({
+      userId: user._id,
+      phone,
+      dateOfBirth,
+      gender,
+      address,
+      city,
+      state,
+      zipCode,
+      allergies,
+      emergencyContact,
+    });
+
+    res.status(201).json({ success: true, message: 'Patient created successfully', data: patient });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Error creating patient', error: error.message });
+  }
+};
+
 // @desc    Create subscription plan
 // @route   POST /api/admin/subscription-plans
 // @access  Private/Admin
@@ -269,11 +304,17 @@ exports.getAllSubscriptionPlans = async (req, res) => {
 // @access  Private/Admin
 exports.getSystemAnalytics = async (req, res) => {
   try {
-    const totalUsers = await User.countDocuments();
-    const totalAppointments = await Appointment.countDocuments();
-    const completedAppointments = await Appointment.countDocuments({ status: 'Completed' });
-    const totalDoctors = await Doctor.countDocuments();
-    const totalPatients = await User.countDocuments({ role: 'Patient' });
+    const [totalUsers, totalAppointments, completedAppointments, totalDoctors, totalPatients] = await Promise.all([
+      User.countDocuments(),
+      Appointment.countDocuments(),
+      Appointment.countDocuments({ status: 'Completed' }),
+      Doctor.countDocuments(),
+      User.countDocuments({ role: 'Patient' })
+    ]);
+
+    const completionRate = totalAppointments > 0
+      ? ((completedAppointments / totalAppointments) * 100).toFixed(2) + '%'
+      : '0%';
 
     const analytics = {
       success: true,
@@ -283,8 +324,7 @@ exports.getSystemAnalytics = async (req, res) => {
         completedAppointments,
         totalDoctors,
         totalPatients,
-        appointmentCompletionRate: totalAppointments > 0 ? 
-          ((completedAppointments / totalAppointments) * 100).toFixed(2) + '%' : '0%',
+        appointmentCompletionRate: completionRate,
       },
     };
 
@@ -327,5 +367,97 @@ exports.getSystemUsage = async (req, res) => {
       message: 'Error fetching system usage',
       error: error.message,
     });
+  }
+};
+
+// @desc    Get all patients
+// @route   GET /api/admin/patients
+// @access  Private/Admin
+exports.getAllPatients = async (req, res) => {
+  try {
+    const patients = await Patient.find()
+      .populate('userId', ['name', 'email', 'isActive'])
+      .select('-createdAt');
+
+    res.status(200).json({
+      success: true,
+      count: patients.length,
+      data: patients,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching patients',
+      error: error.message,
+    });
+  }
+};
+
+// @desc    Get patient by id
+// @route   GET /api/admin/patients/:id
+// @access  Private/Admin
+exports.getPatientById = async (req, res) => {
+  try {
+    const patient = await Patient.findById(req.params.id).populate('userId', ['name', 'email']);
+
+    if (!patient) {
+      return res.status(404).json({ success: false, message: 'Patient not found' });
+    }
+
+    res.status(200).json({ success: true, data: patient });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Error fetching patient', error: error.message });
+  }
+};
+
+// @desc    Update patient by id
+// @route   PUT /api/admin/patients/:id
+// @access  Private/Admin
+exports.updatePatient = async (req, res) => {
+  try {
+    const updates = req.body;
+    const patient = await Patient.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
+
+    if (!patient) {
+      return res.status(404).json({ success: false, message: 'Patient not found' });
+    }
+
+    res.status(200).json({ success: true, message: 'Patient updated successfully', data: patient });
+
+    // Create Audit Log asynchronously (non-blocking)
+    try {
+      const PatientAudit = require('../models/PatientAudit');
+      await PatientAudit.create({
+        patientId: patient._id,
+        userId: req.user._id,
+        changes: updates,
+        note: 'Patient updated by admin'
+      });
+    } catch (auditError) {
+      console.error('Patient audit log failed to create:', auditError.message);
+    }
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Error updating patient', error: error.message });
+  }
+};
+
+// @desc    Delete patient by id (soft-delete user + remove patient doc)
+// @route   DELETE /api/admin/patients/:id
+// @access  Private/Admin
+exports.deletePatient = async (req, res) => {
+  try {
+    const patient = await Patient.findById(req.params.id);
+
+    if (!patient) {
+      return res.status(404).json({ success: false, message: 'Patient not found' });
+    }
+
+    // Soft-disable associated user
+    await User.findByIdAndUpdate(patient.userId, { isActive: false });
+    await patient.deleteOne();
+
+    res.status(200).json({ success: true, message: 'Patient deleted successfully' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Error deleting patient', error: error.message });
   }
 };
