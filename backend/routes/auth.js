@@ -1,14 +1,25 @@
 const express = require('express');
+const { body } = require('express-validator');
 const User = require('../models/User');
 const { generateToken } = require('../utils/tokenUtils');
 const auth = require('../middleware/auth');
+const validateRequest = require('../middleware/validateRequest');
 
 const router = express.Router();
 
 // @route   POST /api/auth/register
 // @desc    Register a new user
 // @access  Public
-router.post('/register', async (req, res) => {
+router.post(
+  '/register',
+  [
+    body('name').trim().notEmpty().withMessage('Name is required'),
+    body('email').isEmail().withMessage('Valid email is required').normalizeEmail(),
+    body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
+    body('role').optional().isIn(['Admin', 'Doctor', 'Receptionist', 'Patient']).withMessage('Invalid role'),
+  ],
+  validateRequest,
+  async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
 
@@ -61,7 +72,14 @@ router.post('/register', async (req, res) => {
 // @route   POST /api/auth/login
 // @desc    Login user
 // @access  Public
-router.post('/login', async (req, res) => {
+router.post(
+  '/login',
+  [
+    body('email').isEmail().withMessage('Valid email is required').normalizeEmail(),
+    body('password').notEmpty().withMessage('Password is required'),
+  ],
+  validateRequest,
+  async (req, res) => {
   try {
     const { email, password } = req.body;
 
